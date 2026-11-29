@@ -219,7 +219,7 @@ export const OrderReceipt = ({ order }) => {
                   className="flex gap-6 items-center"
                 >
                   <div
-                    className="w-24 h-32 flex-shrink-0 overflow-hidden"
+                    className="w-24 h-32 shrink-0 overflow-hidden"
                     style={{ backgroundColor: tokens.surfaceHigh }}
                   >
                     {item.image && (
