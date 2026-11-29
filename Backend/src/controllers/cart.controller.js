@@ -249,6 +249,7 @@ export const createOrderController = async (req, res) => {
       quantity: item.quantity,
       images: item.product.variants.images || item.product.images,
       description: item.product.description,
+      attributes: item.product.variants.attributes,
       price: {
         amount: item.product.variants.price.amount || item.product.price.amount,
         currency:
@@ -315,6 +316,7 @@ export const createBuyNowOrderController = async (req, res) => {
           (img) => ({ url: img.url }),
         ),
         description: product.description,
+        attributes: variant.attributes ? Object.fromEntries(variant.attributes) : undefined,
         price: { amount, currency },
       },
     ],
@@ -326,6 +328,43 @@ export const createBuyNowOrderController = async (req, res) => {
     order,
   });
 };
+
+// the order confirmation page reads this. Only the buyer who made the order can see it,
+// and the Razorpay signature is never sent back.
+export const getOrderController = async (req, res) => {
+    const { orderId } = req.params
+
+    const payment = await paymentModel.findOne({
+        "razorpay.orderId": orderId,
+        user: req.user._id
+    })
+
+    if (!payment) {
+        return res.status(404).json({ message: "Order not found", success: false })
+    }
+
+    return res.status(200).json({
+        success: true,
+        order: {
+            orderId: payment.razorpay.orderId,
+            paymentId: payment.razorpay.paymentId,
+            status: payment.status,
+            source: payment.source,
+            total: { amount: payment.price.amount, currency: payment.price.currency },
+            // orders made before timestamps existed fall back to the time inside the id
+            createdAt: payment.createdAt || payment._id.getTimestamp(),
+            items: payment.orderItems.map(item => ({
+                productId: item.productId,
+                variantId: item.variantId,
+                title: item.title,
+                quantity: item.quantity,
+                image: item.images?.[0]?.url || null,
+                attributes: item.attributes ? Object.fromEntries(item.attributes) : {},
+                price: { amount: item.price?.amount, currency: item.price?.currency }
+            }))
+        }
+    })
+}
 
 export const verifyOrderController = async (req, res) => {
   const { razorpay_order_id, razorpay_payment_id, razorpay_signature } =

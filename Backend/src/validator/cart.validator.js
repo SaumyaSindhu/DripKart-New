@@ -37,7 +37,12 @@ export const validateDecrementCartItemQuantity = [
 ];
 
 export const validateBuyNowOrder = [
-    param("productId").isMongoId().withMessage("Invalid product ID"),
-    param("variantId").isMongoId().withMessage("Invalid variant ID"),
-    validateRequest
+  param("productId").isMongoId().withMessage("Invalid product ID"),
+  param("variantId").isMongoId().withMessage("Invalid variant ID"),
+  validateRequest,
+];
+
+export const validateOrderLookup = [
+  param("orderId").matches(/^[A-Za-z0-9_]{5,64}$/).withMessage("Invalid order ID"),
+  validateRequest,
 ];

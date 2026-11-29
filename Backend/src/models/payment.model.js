@@ -22,10 +22,10 @@ const paymentSchema = new mongoose.Schema({
     ref: "user",
     required: true,
   },
-  source: { 
-    type: String, 
-    enum: ["cart", "buy-now"], 
-    default: "cart" 
+  source: {
+    type: String,
+    enum: ["cart", "buy-now"],
+    default: "cart",
   },
   orderItems: [
     {
@@ -36,11 +36,12 @@ const paymentSchema = new mongoose.Schema({
       images: [{ url: String }],
       description: String,
       price: priceSchema,
+      attributes: { type: Map, of: String }, // snapshot of the chosen variant, e.g. { Size: "M", Color: "Black" }
     },
   ],
-});
+}, { timestamps: true });
 
-paymentSchema.index({ user: 1 }); // index on user field for faster lookups
+paymentSchema.index({ "razorpay.orderId": 1 }); // index on razorpay.orderId field for faster lookups
 const paymentModel = mongoose.model("payment", paymentSchema)
 
 export default paymentModel;

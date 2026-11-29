@@ -1,6 +1,6 @@
-import { addItem, getCart, incrementCartItemApi, decrementCartItemApi, removeCartItemApi, createCartOrder, createBuyNowOrder, verifyCartOrder } from "../service/cart.api";
+import { addItem, getCart, incrementCartItemApi, decrementCartItemApi, removeCartItemApi, createCartOrder, createBuyNowOrder, verifyCartOrder, getOrder } from "../service/cart.api";
 import { useDispatch } from "react-redux"
-import { setCart, incrementCartItem } from "../state/cart.slice"
+import { setCart } from "../state/cart.slice"
 
 
 export const useCart = () => {
@@ -15,7 +15,6 @@ export const useCart = () => {
 
     async function handleGetCart() {
         const data = await getCart()
-        console.log(data)
         dispatch(setCart(data.cart))
     }
 
@@ -44,10 +43,15 @@ export const useCart = () => {
         return data.order;
     }
 
+    async function handleGetOrder(orderId) {
+        const data = await getOrder(orderId);
+        return data.order;
+    }
+
     async function handleVerifyCartOrder({ razorpay_order_id, razorpay_payment_id, razorpay_signature }) {
         const data = await verifyCartOrder({ razorpay_order_id, razorpay_payment_id, razorpay_signature })
         return data.success
     }
 
-    return { handleAddItem, handleGetCart, handleIncrementCartItem, handleDecrementCartItem, handleRemoveCartItem, handleCreateCartOrder, handleVerifyCartOrder, handleCreateBuyNowOrder }
+    return { handleAddItem, handleGetCart, handleIncrementCartItem, handleDecrementCartItem, handleRemoveCartItem, handleCreateCartOrder, handleVerifyCartOrder, handleCreateBuyNowOrder, handleGetOrder }
 }

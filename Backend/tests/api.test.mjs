@@ -980,3 +980,190 @@ describe("SECURITY & ERROR HANDLING", () => {
     });
   });
 });
+
+describe("DATABASE INDEXES", () => {
+  const hasIndex = async (model, key) => {
+    const all = await model.collection.indexes();
+    return all.some((i) => JSON.stringify(i.key) === JSON.stringify(key));
+  };
+  const usesIndex = async (query) =>
+    JSON.stringify(
+      (await query.explain("queryPlanner")).queryPlanner.winningPlan,
+    ).includes("IXSCAN");
+
+  before(async () => {
+    // make sure the indexes declared in the schemas have been built
+    await Promise.all(
+      [cartModel, paymentModel, productModel, userModel].map((m) => m.init()),
+    );
+  });
+
+  test("the indexes declared in the schemas exist in the database", async () => {
+    assert.ok(await hasIndex(cartModel, { user: 1 }), "cart.user");
+    assert.ok(
+      await hasIndex(paymentModel, { "razorpay.orderId": 1 }),
+      "payment.razorpay.orderId",
+    );
+    assert.ok(await hasIndex(productModel, { seller: 1 }), "product.seller");
+    assert.ok(await hasIndex(userModel, { contact: 1 }), "user.contact");
+    assert.ok(await hasIndex(userModel, { email: 1 }), "user.email (unique)");
+  });
+
+  test("hot queries are answered by an index, not a full collection scan", async () => {
+    const someId = new mongoose.Types.ObjectId();
+    assert.ok(
+      await usesIndex(cartModel.find({ user: someId })),
+      "cart by user",
+    );
+    assert.ok(
+      await usesIndex(
+        paymentModel.find({
+          "razorpay.orderId": "order_x",
+          user: someId,
+          status: "pending",
+        }),
+      ),
+      "payment by order id",
+    );
+    assert.ok(
+      await usesIndex(productModel.find({ seller: someId })),
+      "seller's products",
+    );
+    assert.ok(
+      await usesIndex(
+        userModel.find({
+          $or: [{ email: "a@b.c" }, { contact: "9999999999" }],
+        }),
+      ),
+      "register duplicate check",
+    );
+  });
+});
+
+describe("ORDER CONFIRMATION (GET /api/cart/payment/order/:orderId)", () => {
+  const sign = (o, p) =>
+    crypto
+      .createHmac("sha256", process.env.RAZORPAY_KEY_SECRET)
+      .update(`${o}|${p}`)
+      .digest("hex");
+  const owner = client(),
+    stranger = client();
+  let prod, vM, vL;
+  const pay = async (orderId, paymentId) =>
+    owner.req("POST", "/api/cart/payment/verify/order", {
+      json: {
+        razorpay_order_id: orderId,
+        razorpay_payment_id: paymentId,
+        razorpay_signature: sign(orderId, paymentId),
+      },
+    });
+  const getOrder = (c, id) => c.req("GET", `/api/cart/payment/order/${id}`);
+
+  before(async () => {
+    await owner.req("POST", "/api/auth/register", {
+      json: { ...buyerInfo, email: "ord1@test.com", contact: "9000000101" },
+    });
+    await stranger.req("POST", "/api/auth/register", {
+      json: { ...buyerInfo, email: "ord2@test.com", contact: "9000000102" },
+    });
+    const f = new FormData();
+    f.append("title", "Receipt Tee");
+    f.append("description", "d");
+    f.append("priceAmount", "1000");
+    f.append("priceCurrency", "INR");
+    prod = (await seller.req("POST", "/api/products/", { form: f })).data
+      .product._id;
+    const mk = (size, color, price) => {
+      const v = new FormData();
+      v.append("attributes", JSON.stringify({ Size: size, Color: color }));
+      v.append("stock", "20");
+      if (price) v.append("priceAmount", String(price));
+      return v;
+    };
+    vM = (
+      await seller.req("POST", `/api/products/${prod}/variants`, {
+        form: mk("M", "Black"),
+      })
+    ).data.product.variants[0]._id;
+    vL = (
+      await seller.req("POST", `/api/products/${prod}/variants`, {
+        form: mk("L", "White", 1200),
+      })
+    ).data.product.variants[1]._id;
+  });
+
+  test("buy-now order: paid, with the size/colour, price and payment id", async () => {
+    const o = (
+      await owner.req("POST", `/api/cart/payment/create/buy-now/${prod}/${vL}`)
+    ).data.order;
+    assert.equal((await pay(o.id, "pay_r1")).status, 200);
+    const r = await getOrder(owner, o.id);
+    assert.equal(r.status, 200);
+    const order = r.data.order;
+    assert.equal(order.status, "paid");
+    assert.equal(order.source, "buy-now");
+    assert.equal(order.paymentId, "pay_r1");
+    assert.deepEqual(order.total, { amount: 1200, currency: "INR" });
+    assert.equal(order.items.length, 1);
+    assert.equal(order.items[0].title, "Receipt Tee");
+    assert.equal(order.items[0].quantity, 1);
+    assert.deepEqual(order.items[0].attributes, { Size: "L", Color: "White" });
+    assert.equal(order.items[0].price.amount, 1200);
+    assert.ok(
+      !Number.isNaN(Date.parse(order.createdAt)),
+      "createdAt should be a date",
+    );
+  });
+
+  test("cart order: every item with its own size/colour and the right total", async () => {
+    await owner.req("POST", `/api/cart/add/${prod}/${vM}`, {
+      json: { quantity: 2 },
+    });
+    await owner.req("POST", `/api/cart/add/${prod}/${vL}`, { json: {} });
+    const o = (await owner.req("POST", "/api/cart/payment/create/order")).data
+      .order;
+    assert.equal((await pay(o.id, "pay_r2")).status, 200);
+    const order = (await getOrder(owner, o.id)).data.order;
+    assert.equal(order.source, "cart");
+    assert.equal(order.total.amount, 2 * 1000 + 1200);
+    assert.equal(order.items.length, 2);
+    const m = order.items.find((i) => i.attributes.Size === "M"),
+      l = order.items.find((i) => i.attributes.Size === "L");
+    assert.equal(m.quantity, 2);
+    assert.equal(m.attributes.Color, "Black");
+    assert.equal(l.quantity, 1);
+    assert.equal(l.attributes.Color, "White");
+  });
+
+  test('an unpaid order reports status "pending" (the page must not call it a success)', async () => {
+    const o = (
+      await owner.req("POST", `/api/cart/payment/create/buy-now/${prod}/${vM}`)
+    ).data.order;
+    const order = (await getOrder(owner, o.id)).data.order;
+    assert.equal(order.status, "pending");
+    assert.ok(!order.paymentId);
+  });
+
+  test("the Razorpay signature is never sent back", async () => {
+    const o = (
+      await owner.req("POST", `/api/cart/payment/create/buy-now/${prod}/${vM}`)
+    ).data.order;
+    await pay(o.id, "pay_r4");
+    const raw = JSON.stringify((await getOrder(owner, o.id)).data);
+    assert.equal(raw.includes(sign(o.id, "pay_r4")), false);
+    assert.equal(/signature/i.test(raw), false);
+  });
+
+  test("another user cannot read someone else's order -> 404", async () => {
+    const o = (
+      await owner.req("POST", `/api/cart/payment/create/buy-now/${prod}/${vM}`)
+    ).data.order;
+    assert.equal((await getOrder(stranger, o.id)).status, 404);
+  });
+
+  test("anonymous -> 401, unknown id -> 404, malformed id -> 400", async () => {
+    assert.equal((await getOrder(client(), "order_whatever")).status, 401);
+    assert.equal((await getOrder(owner, "order_doesnotexist")).status, 404);
+    assert.equal((await getOrder(owner, "bad%20id!")).status, 400);
+  });
+});

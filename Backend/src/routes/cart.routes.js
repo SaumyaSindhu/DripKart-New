@@ -1,7 +1,7 @@
 import express from 'express';
 import { authenticateUser } from '../middlewares/auth.middleware.js';
-import { validateAddToCart, validateIncrementCartItemQuantity, validateDecrementCartItemQuantity, validateRemoveCartItem, validateBuyNowOrder } from "../validator/cart.validator.js";
-import { addToCart, createOrderController, createBuyNowOrderController, getCart, incrementCartItemQuantity, decrementCartItemQuantity, removeCartItem, verifyOrderController } from '../controllers/cart.controller.js';
+import { validateAddToCart, validateIncrementCartItemQuantity, validateDecrementCartItemQuantity, validateRemoveCartItem, validateBuyNowOrder, validateOrderLookup } from "../validator/cart.validator.js";
+import { addToCart, createOrderController, createBuyNowOrderController, getCart, incrementCartItemQuantity, decrementCartItemQuantity, removeCartItem, verifyOrderController, getOrderController } from '../controllers/cart.controller.js';
 
 
 const router = express.Router();
@@ -60,10 +60,23 @@ router.post("/payment/create/buy-now/:productId/:variantId", authenticateUser, v
 
 /**
  * @route POST /api/cart/payment/create/order
+ * @desc Create a payment order for all items in the user's cart
+ * @access Private
  */
 router.post("/payment/create/order", authenticateUser, createOrderController)
 
-
+/**
+ * @route POST /api/cart/payment/verify/order
+ * @desc Verify a payment order after the user completes the payment on Razorpay
+ * @access Private 
+ */
 router.post("/payment/verify/order", authenticateUser, verifyOrderController)
+
+/**
+ * @route GET /api/cart/payment/order/:orderId
+ * @desc Get details of a payment order by its ID
+ * @access Private
+ */
+router.get("/payment/order/:orderId", authenticateUser, validateOrderLookup, getOrderController)
 
 export default router;
