@@ -230,7 +230,7 @@ export const OrderReceipt = ({ order }) => {
                       />
                     )}
                   </div>
-                  <div className="flex-grow space-y-1 min-w-0">
+                  <div className="grow space-y-1 min-w-0">
                     <h4 className="text-lg" style={serif}>
                       <Link
                         to={`/product/${item.productId}`}
