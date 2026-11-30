@@ -1,5 +1,10 @@
 {
+  "trailingSlash": false,
   "rewrites": [
+    {
+      "source": "/api/products",
+      "destination": "https://dripkart-backend.onrender.com/api/products"
+    },
     {
       "source": "/api/:path*",
       "destination": "https://dripkart-backend.onrender.com/api/:path*"
