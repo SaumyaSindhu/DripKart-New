@@ -1,4 +1,4 @@
-import { createBrowserRouter, createHashRouter } from "react-router";
+import { createBrowserRouter } from "react-router";
 import Register from "../features/auth/pages/Register";
 import Login from "../features/auth/pages/Login";
 import CreateProduct from "../features/products/pages/CreateProduct";
@@ -12,11 +12,7 @@ import AppLayout from "./AppLayout";
 import OrderSuccess from "../features/cart/pages/OrderSuccess";
 import Landing from "../features/landing/pages/Landing";
 
-// Hash URLs (/#/shop) need no server setup, so a static host works without a rewrite file.
-// Switched on only by setting VITE_HASH_ROUTER=true; normal URLs are used otherwise.
-const createRouter = import.meta.env.VITE_HASH_ROUTER === "true" ? createHashRouter : createBrowserRouter;
-
-export const routes = createRouter([
+export const routes = createBrowserRouter([
 
     {
         path: "/register",
